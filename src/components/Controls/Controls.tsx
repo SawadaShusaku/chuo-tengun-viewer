@@ -17,13 +17,15 @@ interface ControlsProps {
   onSettingsChange: (settings: ViewerSettings) => void;
   isLoading: boolean;
   onResetView: () => void;
+  onGroundAlign?: () => void;
 }
 
 export const Controls: React.FC<ControlsProps> = ({
   settings,
   onSettingsChange,
   isLoading,
-  onResetView
+  onResetView,
+  onGroundAlign
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -58,6 +60,20 @@ export const Controls: React.FC<ControlsProps> = ({
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-medium text-gray-900">表示制御</h3>
         <div className="flex items-center space-x-2">
+          {/* 地面合わせボタン */}
+          {onGroundAlign && (
+            <button
+              onClick={onGroundAlign}
+              disabled={isLoading}
+              className="p-2 rounded bg-green-100 text-green-600 hover:bg-green-200 disabled:opacity-50"
+              title="すべてのファイルを地面に合わせる"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+            </button>
+          )}
+          
           {/* リセットボタン */}
           <button
             onClick={onResetView}
@@ -104,8 +120,8 @@ export const Controls: React.FC<ControlsProps> = ({
           <input
             type="range"
             min="0.5"
-            max="10"
-            step="0.5"
+            max="5.0"
+            step="0.1"
             value={settings.pointSize}
             onChange={(e) => handlePointSizeChange(parseFloat(e.target.value))}
             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider"
@@ -202,7 +218,7 @@ export const Controls: React.FC<ControlsProps> = ({
             <div className="space-y-2">
               <button
                 onClick={() => onSettingsChange({
-                  pointSize: 2,
+                  pointSize: 0.5,
                   colorMode: 'height',
                   backgroundOpacity: 1.0,
                   showBoundingBox: false
@@ -214,7 +230,7 @@ export const Controls: React.FC<ControlsProps> = ({
               </button>
               <button
                 onClick={() => onSettingsChange({
-                  pointSize: 1,
+                  pointSize: 0.5,
                   colorMode: 'classification',
                   backgroundOpacity: 0.8,
                   showBoundingBox: true
@@ -226,7 +242,7 @@ export const Controls: React.FC<ControlsProps> = ({
               </button>
               <button
                 onClick={() => onSettingsChange({
-                  pointSize: 3,
+                  pointSize: 1.0,
                   colorMode: 'intensity',
                   backgroundOpacity: 0.5,
                   showBoundingBox: false

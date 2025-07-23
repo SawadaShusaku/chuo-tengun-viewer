@@ -65,3 +65,37 @@ export interface FileLoadProgress {
   percentage: number;
   stage: 'reading' | 'parsing' | 'processing' | 'complete' | 'error';
 }
+
+/**
+ * CLAUDE.md対応: Phase 6 - タイル配置機能用型定義
+ * 
+ * LASファイルの個別位置管理とタイル配置機能用
+ */
+export interface TilePosition {
+  x: number;
+  y: number;
+  z: number;  // 高さオフセット
+}
+
+export interface TileEditMode {
+  isActive: boolean;
+  selectedFileId: string | null;
+  isDragging: boolean;
+  dragStartPosition: { x: number, y: number } | null;
+}
+
+export interface TileConfiguration {
+  fileId: string;
+  filename: string;
+  position: TilePosition;
+  isVisible: boolean;
+  isSelected: boolean;
+  boundingBox: {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+    minZ: number;
+    maxZ: number;
+  };
+}

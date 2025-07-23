@@ -27,6 +27,7 @@ export class PotreeService {
   private pointClouds: THREE.Points[] = [];
   private container: HTMLElement;
   private animationId: number | null = null;
+  private globalBounds: { minZ: number; maxZ: number } | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -96,25 +97,25 @@ export class PotreeService {
       
       console.log('OrbitControls created:', this.controls);
       
-      // コントロール設定
+      // コントロール設定（絶対座標での操作に最適化）
       this.controls.enableDamping = true;
-      this.controls.dampingFactor = 0.05;
+      this.controls.dampingFactor = 0.1;  // より敏感に
       this.controls.screenSpacePanning = false;
       
       // 回転制御
       this.controls.enableRotate = true;
-      this.controls.rotateSpeed = 1.0;
+      this.controls.rotateSpeed = 0.8;  // 少し遅く
       
-      // ズーム制御
+      // ズーム制御（絶対座標に対応）
       this.controls.enableZoom = true;
-      this.controls.zoomSpeed = 1.2;
-      this.controls.minDistance = 0.1;
-      this.controls.maxDistance = 10000;
+      this.controls.zoomSpeed = 1.5;  // より敏感に
+      this.controls.minDistance = 1;  // 最小距離を拡大
+      this.controls.maxDistance = 50000;  // 最大距離を大幅拡大
       
-      // パン制御
+      // パン制御（絶対座標に対応）
       this.controls.enablePan = true;
-      this.controls.panSpeed = 1.0;
-      this.controls.keyPanSpeed = 7.0;
+      this.controls.panSpeed = 2.0;  // より敏感に
+      this.controls.keyPanSpeed = 20.0;  // キーボード操作も敏感に
       
       // 垂直回転制限
       this.controls.minPolarAngle = 0; // radians
@@ -155,12 +156,19 @@ export class PotreeService {
       return;
     }
 
+    // グローバル境界を更新
+    this.updateGlobalBounds(lasFile);
+
     const pointCloud = this.createPointCloud(lasFile, settings);
     this.pointClouds.push(pointCloud);
     this.scene.add(pointCloud);
 
     console.log('Point cloud added to scene. Total point clouds:', this.pointClouds.length);
     console.log('Scene children count:', this.scene.children.length);
+    console.log('Global bounds updated:', this.globalBounds);
+
+    // 全ての点群の色を更新（統一された色分けのため）
+    this.updateAllPointCloudColors(settings);
 
     // カメラ位置を調整
     this.fitCameraToScene();
@@ -180,39 +188,36 @@ export class PotreeService {
     const positions = new Float32Array(pointCount * 3);
     const colors = new Float32Array(pointCount * 3);
 
-    // 座標の正規化（LAS座標系からThree.js座標系へ）
+    // 元の絶対座標を保持（LAS座標系からThree.js座標系へ変換のみ）
     const bounds = this.calculateBounds(points);
     console.log('Point cloud bounds:', bounds);
     
+    // 座標系の統計情報のみ計算（表示用）
     const center = {
       x: (bounds.minX + bounds.maxX) / 2,
       y: (bounds.minY + bounds.maxY) / 2,
       z: (bounds.minZ + bounds.maxZ) / 2
     };
     console.log('Point cloud center:', center);
-
-    // スケール計算（表示に適したサイズに正規化）
+    
     const size = {
       x: bounds.maxX - bounds.minX,
       y: bounds.maxY - bounds.minY,
       z: bounds.maxZ - bounds.minZ
     };
-    const maxSize = Math.max(size.x, size.y, size.z);
-    const scale = maxSize > 1000 ? 1000 / maxSize : 1;
-    
-    console.log('Original size:', size, 'Scale factor:', scale);
+    console.log('Original size:', size);
 
     for (let i = 0; i < pointCount; i++) {
       const point = points[i];
       const i3 = i * 3;
 
-      // 座標を中心原点に移動し、スケールを適用
-      positions[i3] = (point.x - center.x) * scale;
-      positions[i3 + 1] = (point.z - center.z) * scale; // Y-Z軸を交換（LAS: Z=高さ, Three.js: Y=高さ）
-      positions[i3 + 2] = -(point.y - center.y) * scale; // Y軸を反転
+      // 元の絶対座標を保持（軸変換のみ）
+      positions[i3] = point.x;                    // X座標そのまま
+      positions[i3 + 1] = point.z;               // Y-Z軸を交換（LAS: Z=高さ, Three.js: Y=高さ）
+      positions[i3 + 2] = -point.y;              // Y軸を反転（LAS: Y=北, Three.js: Z=奥）
 
-      // 色の計算
-      const color = this.calculatePointColor(point, settings.colorMode, bounds);
+      // 色の計算（グローバル境界を使用）
+      const color = this.calculatePointColor(point, settings.colorMode, this.globalBounds || bounds);
       colors[i3] = color.r;
       colors[i3 + 1] = color.g;
       colors[i3 + 2] = color.b;
@@ -238,14 +243,13 @@ export class PotreeService {
       alphaTest: 0.1 // アルファテストで高速化
     });
 
-    // 点群オブジェクトの作成
+    // 点群オブジェクトの作成  
     const pointCloud = new THREE.Points(geometry, material);
     pointCloud.userData = { 
       filename: lasFile.filename,
       bounds,
       center,
-      pointCount,
-      scale 
+      pointCount
     };
 
     console.log('Point cloud created successfully');
@@ -340,9 +344,67 @@ export class PotreeService {
   }
 
   /**
+   * グローバル境界を更新
+   */
+  private updateGlobalBounds(lasFile: LASFile): void {
+    const bounds = this.calculateBounds(lasFile.points);
+    
+    if (!this.globalBounds) {
+      this.globalBounds = {
+        minZ: bounds.minZ,
+        maxZ: bounds.maxZ
+      };
+    } else {
+      this.globalBounds.minZ = Math.min(this.globalBounds.minZ, bounds.minZ);
+      this.globalBounds.maxZ = Math.max(this.globalBounds.maxZ, bounds.maxZ);
+    }
+  }
+
+  /**
+   * 全ての点群の色を更新（統一された高度範囲で）
+   */
+  private updateAllPointCloudColors(_settings: ViewerSettings): void {
+    if (!this.globalBounds) {
+      return;
+    }
+
+    console.log('Updating all point cloud colors with global bounds:', this.globalBounds);
+
+    this.pointClouds.forEach((pointCloud, index) => {
+      const geometry = pointCloud.geometry as THREE.BufferGeometry;
+      const positions = geometry.attributes.position.array as Float32Array;
+      const colors = geometry.attributes.color.array as Float32Array;
+      const pointCount = positions.length / 3;
+
+      console.log(`Updating colors for point cloud ${index} with ${pointCount} points`);
+
+      // 各点の色を再計算
+      for (let i = 0; i < pointCount; i++) {
+        const i3 = i * 3;
+        
+        // Three.js座標からLAS座標に戻して高度を取得
+        const lasZ = positions[i3 + 1]; // Y座標が高度
+        
+        // グローバル境界を使用して色を計算
+        const heightRatio = (lasZ - this.globalBounds!.minZ) / (this.globalBounds!.maxZ - this.globalBounds!.minZ);
+        const color = this.heightToColor(heightRatio);
+        
+        colors[i3] = color.r;
+        colors[i3 + 1] = color.g;
+        colors[i3 + 2] = color.b;
+      }
+
+      // カラーアトリビュートを更新
+      geometry.attributes.color.needsUpdate = true;
+    });
+
+    console.log('All point cloud colors updated');
+  }
+
+  /**
    * カメラを全体が見えるように調整
    */
-  private fitCameraToScene(): void {
+  fitCameraToScene(): void {
     if (this.pointClouds.length === 0) {
       console.log('No point clouds to fit camera to');
       return;
@@ -367,18 +429,22 @@ export class PotreeService {
       this.camera.lookAt(0, 0, 0);
     } else {
       const fov = this.camera.fov * (Math.PI / 180);
-      let cameraZ = Math.abs(maxDim / 2 / Math.tan(fov / 2));
+      let cameraDistance = Math.abs(maxDim / Math.tan(fov / 2));
       
-      // カメラをシーンの外側に配置
+      // 絶対座標での適切な距離を計算
+      const optimalDistance = Math.max(cameraDistance * 2, maxDim * 2);
+      
+      // カメラをシーンの外側に配置（絶対座標に適した距離）
       this.camera.position.set(
-        center.x + maxDim * 0.7,
-        center.y + maxDim * 0.7,
-        center.z + cameraZ * 1.5
+        center.x - optimalDistance * 0.7,
+        center.y + optimalDistance * 0.7,
+        center.z + optimalDistance * 0.7
       );
       this.camera.lookAt(center);
       
       console.log('Camera positioned at:', this.camera.position);
       console.log('Camera looking at:', center);
+      console.log('Optimal distance:', optimalDistance);
     }
 
     if (this.controls) {
@@ -399,6 +465,76 @@ export class PotreeService {
       const material = pointCloud.material as THREE.PointsMaterial;
       material.size = settings.pointSize;
     });
+
+    // 色モードが高度ベースの場合、統一されたカラーリングを適用
+    if (settings.colorMode === 'height') {
+      this.updateAllPointCloudColors(settings);
+    }
+  }
+
+  /**
+   * 地面合わせ（全ファイルの最低高度を0に合わせる）
+   */
+  alignToGround(): void {
+    if (this.pointClouds.length === 0) {
+      console.log('No point clouds to align');
+      return;
+    }
+
+    console.log('Starting ground alignment for', this.pointClouds.length, 'point clouds');
+
+    // 全点群の最低高度を取得
+    let globalMinY = Infinity;
+    this.pointClouds.forEach(pointCloud => {
+      const bounds = pointCloud.userData.bounds;
+      // LAS座標系でZ=高度、Three.js座標系でY=高度なので、bounds.minZを使用
+      const minHeight = bounds.minZ;
+      globalMinY = Math.min(globalMinY, minHeight);
+      console.log(`${pointCloud.userData.filename}: minHeight=${minHeight}`);
+    });
+
+    console.log('Global minimum height:', globalMinY);
+
+    // 各点群を最低高度分だけ下に移動
+    this.pointClouds.forEach(pointCloud => {
+      const bounds = pointCloud.userData.bounds;
+      const minHeight = bounds.minZ;
+      const offsetY = globalMinY - minHeight;
+
+      console.log(`Aligning ${pointCloud.userData.filename}: offset=${offsetY}`);
+
+      // 点群全体を移動
+      pointCloud.position.y += offsetY;
+
+      // userDataの境界情報も更新
+      bounds.minZ += offsetY;
+      bounds.maxZ += offsetY;
+      pointCloud.userData.bounds = bounds;
+
+      // 中心点も更新
+      pointCloud.userData.center.z += offsetY;
+    });
+
+    // グローバル境界も更新
+    if (this.globalBounds) {
+      const offsetGlobal = globalMinY - this.globalBounds.minZ;
+      this.globalBounds.minZ += offsetGlobal;
+      this.globalBounds.maxZ += offsetGlobal;
+    }
+
+    // 色を再計算（高度が変わったため）
+    const currentSettings: ViewerSettings = {
+      pointSize: 0.5,
+      colorMode: 'height', 
+      backgroundOpacity: 1.0,
+      showBoundingBox: false
+    };
+    this.updateAllPointCloudColors(currentSettings);
+
+    // カメラ位置を再調整
+    this.fitCameraToScene();
+
+    console.log('Ground alignment completed');
   }
 
   /**
@@ -454,6 +590,7 @@ export class PotreeService {
       this.renderer.render(this.scene, this.camera);
     }, 200);
   }
+
 
   /**
    * リソースのクリーンアップ

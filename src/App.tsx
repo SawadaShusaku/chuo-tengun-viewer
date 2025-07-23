@@ -23,7 +23,7 @@ function App() {
   const [files, setFiles] = useState<ManagedLASFile[]>([]);
   const [loadingFiles, setLoadingFiles] = useState<Map<string, FileLoadProgress>>(new Map());
   const [viewerSettings, setViewerSettings] = useState<ViewerSettings>({
-    pointSize: 2,
+    pointSize: 0.5,
     colorMode: 'height',
     backgroundOpacity: 1.0,
     showBoundingBox: false
@@ -124,8 +124,16 @@ function App() {
 
   // ビューリセット
   const handleResetView = () => {
-    // TODO: PotreeServiceにリセット機能を追加
-    console.log('View reset requested');
+    if (potreeServiceRef.current) {
+      potreeServiceRef.current.fitCameraToScene();
+    }
+  };
+
+  // 地面合わせ
+  const handleGroundAlign = () => {
+    if (potreeServiceRef.current) {
+      potreeServiceRef.current.alignToGround();
+    }
   };
 
   const isLoading = loadingFiles.size > 0;
@@ -181,7 +189,9 @@ function App() {
               onSettingsChange={handleSettingsChange}
               isLoading={isLoading}
               onResetView={handleResetView}
+              onGroundAlign={handleGroundAlign}
             />
+
 
             {/* ファイル情報 */}
             <FileInfo

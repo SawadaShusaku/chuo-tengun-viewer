@@ -113,7 +113,7 @@ export class FileManager {
       // Potreeに追加
       if (this.potreeService) {
         const defaultSettings: ViewerSettings = {
-          pointSize: 2,
+          pointSize: 0.5,
           colorMode: 'height',
           backgroundOpacity: 1.0,
           showBoundingBox: false
