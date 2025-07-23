@@ -1,0 +1,33 @@
+/**
+ * CLAUDE.md対応: Phase 1 - グローバルスタイル
+ * 
+ * Tailwind CSSとカスタムスタイルの設定
+ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body {
+    @apply h-full font-sans;
+  }
+  
+  #root {
+    @apply h-full;
+  }
+}
+
+@layer components {
+  .las-button {
+    @apply px-4 py-2 bg-las-primary text-white rounded-md hover:bg-blue-700 transition-colors;
+  }
+  
+  .las-input {
+    @apply px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-las-primary focus:border-transparent;
+  }
+  
+  .las-card {
+    @apply bg-white rounded-lg shadow-md p-6 border border-gray-200;
+  }
+}
